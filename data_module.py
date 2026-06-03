@@ -68,6 +68,10 @@ def load_population_grid(
     base_dir: str | Path,
     district_name: str = DISTRICT_NAME,
 ) -> pd.DataFrame:
+    """
+    Load the clipped population grid used as the optimization cell set.
+    """
+
     _, _, pixel_df = load_population_context(base_dir=base_dir, district_name=district_name)
     return pixel_df.copy()
 

@@ -167,6 +167,10 @@ def run_blanket_allocation(
 
 
 def summarize_policy_results(results_by_label: dict[str, dict[str, Any]]) -> pd.DataFrame:
+    """
+    Collect comparable headline metrics from multiple allocation policies.
+    """
+
     rows = []
     for label, result in results_by_label.items():
         summary = result["summary"]
@@ -194,7 +198,7 @@ def run_budget_sensitivity(
     base_config: ModelConfig,
 ) -> pd.DataFrame:
     """
-    Compare the reviewer-sensitive budget assumptions `<=` and `=`.
+    Compare the two budget assumptions `<=` and `=`.
     """
     rows: list[dict[str, Any]] = []
     for mode in ("at_most", "exact"):
@@ -224,6 +228,10 @@ def compare_optimized_vs_blanket(
     optimized_result: dict[str, Any] | None = None,
     blanket_result: dict[str, Any] | None = None,
 ) -> pd.DataFrame:
+    """
+    Return side-by-side metrics for optimized and blanket allocations.
+    """
+
     if optimized_result is None:
         if df is None or aid_types is None or config is None:
             raise ValueError("df, aid_types, and config are required when optimized_result is not provided.")

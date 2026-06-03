@@ -161,6 +161,10 @@ def simulate_scenarios(
 
 
 def hazard_configs_to_frame(hazard_configs: Iterable[HazardConfig | dict]) -> pd.DataFrame:
+    """
+    Convert hazard component settings into a dataframe.
+    """
+
     rows = []
     for cfg in _prepare_configs(hazard_configs):
         rows.append(asdict(cfg))
@@ -168,6 +172,10 @@ def hazard_configs_to_frame(hazard_configs: Iterable[HazardConfig | dict]) -> pd
 
 
 def hazard_configs_from_frame(df_hazards: pd.DataFrame) -> list[HazardConfig]:
+    """
+    Reconstruct hazard component settings from a dataframe.
+    """
+
     required = {"shape", "n_centers", "spread", "ellipse_ratio"}
     missing = required.difference(df_hazards.columns)
     if missing:

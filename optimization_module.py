@@ -22,8 +22,8 @@ class AidTypeConfig:
 
     `benefit_weight` is the objective-side effectiveness multiplier.
     `coverage_per_unit` is the coverage-side conversion used for reporting and
-    the no-oversupply cap. Keeping them separate directly addresses the reviewer
-    concern about using the same parameter for two different concepts.
+    the no-oversupply cap. Keeping them separate avoids giving one parameter two
+    different meanings.
     """
 
     cost: float
@@ -39,6 +39,10 @@ class AidTypeConfig:
 
 @dataclass
 class ModelConfig:
+    """
+    Solver and policy settings for one optimization run.
+    """
+
     budgets: list[float]
     solver_name: str = "appsi_highs"
     budget_mode: str = "at_most"  # {"at_most", "exact"}
@@ -58,6 +62,10 @@ def default_aid_types(
     enable_seedlings: bool = True,
     enable_protective: bool = True,
 ) -> dict[str, AidTypeConfig]:
+    """
+    Return the default aid-type assumptions used by the app and notebooks.
+    """
+
     return {
         "cash": AidTypeConfig(
             cost=1.0,
@@ -96,10 +104,18 @@ def default_aid_types(
 
 
 def clone_aid_types(aid_types: dict[str, AidTypeConfig]) -> dict[str, AidTypeConfig]:
+    """
+    Deep-copy aid-type settings before scenario-specific edits.
+    """
+
     return {name: deepcopy(cfg) for name, cfg in aid_types.items()}
 
 
 def enabled_aid_types(aid_types: dict[str, AidTypeConfig]) -> dict[str, AidTypeConfig]:
+    """
+    Keep only active aid types and require at least one available item.
+    """
+
     enabled = {name: cfg for name, cfg in aid_types.items() if bool(cfg.enabled)}
     if not enabled:
         raise ValueError("At least one aid type must be enabled.")
@@ -215,6 +231,10 @@ def _safe_pearson_corr(left: pd.Series, right: pd.Series) -> float:
 
 
 def aid_types_to_frame(aid_types: dict[str, AidTypeConfig]) -> pd.DataFrame:
+    """
+    Convert aid-type settings into a tabular representation.
+    """
+
     rows: list[dict[str, Any]] = []
     for aid_name, cfg in aid_types.items():
         rows.append(
@@ -235,6 +255,10 @@ def aid_types_to_frame(aid_types: dict[str, AidTypeConfig]) -> pd.DataFrame:
 
 
 def aid_types_from_frame(df_aid: pd.DataFrame) -> dict[str, AidTypeConfig]:
+    """
+    Reconstruct aid-type settings from a tabular representation.
+    """
+
     required = {
         "AidType",
         "Enabled",
@@ -562,7 +586,7 @@ def run_optimization(
     """
     Solve the simplified allocation model.
 
-    Reviewer-facing modeling choices:
+    Modeling choices implemented here:
     - Budget mode is explicit: `at_most` or `exact`.
     - Equity uses cost-weighted group allocations by default.
     - Per-capita spend is the default fairness basis.

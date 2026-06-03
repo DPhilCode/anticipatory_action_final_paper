@@ -5,6 +5,7 @@ from math import ceil
 from pathlib import Path
 
 import matplotlib as mpl
+mpl.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -17,6 +18,10 @@ from simulation_module import HazardConfig, simulate_vulnerability
 
 
 def apply_publication_style() -> None:
+    """
+    Apply the matplotlib defaults used by the paper figures.
+    """
+
     mpl.rcParams.update(
         {
             "figure.dpi": 300,
@@ -72,6 +77,10 @@ def load_publication_context(
     base_dir: str | Path,
     district_name: str = DISTRICT_NAME,
 ) -> dict[str, object]:
+    """
+    Load the raster, district geometry, and cell dataframe used in the paper.
+    """
+
     reference_da, district_gdf, reference_df = load_population_context(
         base_dir=base_dir,
         district_name=district_name,
@@ -90,7 +99,7 @@ def dataframe_to_dataarray(
     *,
     time_step: int | None = None,
     value_col: str = "UnitsAllocated",
-) :
+):
     """
     Project a dataframe back onto the clipped raster grid for publication plots.
     """
@@ -378,7 +387,219 @@ def plot_comparison_summary(
     return fig
 
 
+def run_parameter_sensitivity_experiment(
+    base_dir: str | Path,
+    aid_types: dict[str, AidTypeConfig],
+    config: ModelConfig,
+    *,
+    scenario_id: int = 1,
+    scenario_seed: int = 1234,
+    group_method: str = "x_bands",
+    num_groups: int = 10,
+    drop_zero_population: bool = False,
+    lambda_values: tuple[float, ...] = (0.0, 0.1, 0.25, 0.5, 0.75, 1.0),
+    epsilon_values: tuple[float, ...] = (0.0, 0.01, 0.05, 0.10, 0.25, 1.0, 5.0, 25.0),
+    gamma_values: tuple[float, ...] = (0.0, 0.1, 0.2, 0.3, 0.4, 0.5),
+    verbose: bool = False,
+) -> pd.DataFrame:
+    """
+    Run one-at-a-time sensitivity sweeps on a representative hazard scenario.
+    """
+    base_grid = load_population_grid(base_dir=base_dir).copy()
+    if drop_zero_population:
+        base_grid = base_grid.loc[base_grid["Population"] > 0].copy().reset_index(drop=True)
+        base_grid["Cell_ID"] = np.arange(len(base_grid), dtype=int)
+
+    scenario_specs = generate_random_hazard_scenarios(
+        num_scenarios=max(int(scenario_id), 1),
+        scenario_seed=scenario_seed,
+    )
+    spec = scenario_specs[int(scenario_id) - 1]
+    scenario_df = simulate_vulnerability(
+        base_dir=str(base_dir),
+        hazard_configs=spec["hazard_configs"],
+        combine_method=str(spec["combine_method"]),
+        master_seed=scenario_seed + (100 * int(scenario_id)),
+        group_method=group_method,
+        num_groups=num_groups,
+        drop_zero_population=drop_zero_population,
+        base_grid_df=base_grid,
+    )
+
+    sweep_defs = [
+        ("lambda", r"$\lambda$", "early_bonus", lambda_values),
+        ("epsilon", r"$\varepsilon$", "equity_tolerance", epsilon_values),
+        ("gamma", r"$\gamma$", "high_vulnerability_budget_share", gamma_values),
+    ]
+
+    rows: list[dict[str, object]] = []
+    for parameter, parameter_label, attr_name, values in sweep_defs:
+        for value in values:
+            if verbose:
+                print(f"Running sensitivity sweep: {parameter}={value}", flush=True)
+            sweep_config = replace(config, **{attr_name: float(value)})
+            try:
+                result = run_optimization(
+                    df=scenario_df,
+                    aid_types=clone_aid_types(aid_types),
+                    config=sweep_config,
+                )
+                summary = result["summary"]
+                fairness_summary = result["fairness_summary"]
+                time_summary = result["time_summary"]
+                max_equity_gap = (
+                    float(fairness_summary["EquityGap"].max())
+                    if not fairness_summary.empty
+                    else np.nan
+                )
+                min_phase_hv_share = (
+                    float(time_summary["HighVulnerabilitySpendShare"].min())
+                    if not time_summary.empty
+                    else np.nan
+                )
+                rows.append(
+                    {
+                        "Scenario": int(scenario_id),
+                        "Parameter": parameter,
+                        "ParameterLabel": parameter_label,
+                        "ParameterValue": float(value),
+                        "Status": summary["status"],
+                        "ObjectiveValue": summary["objective_value"],
+                        "HighVulnerabilityCoverageRate": summary["high_vulnerability_coverage_rate"],
+                        "TargetingCorrelation": summary["targeting_correlation"],
+                        "HighVulnerabilitySpendShare": summary["high_vulnerability_spend_share"],
+                        "BudgetUtilization": summary["budget_utilization"],
+                        "MaxEquityGap": max_equity_gap,
+                        "EquitySlack": float(sweep_config.equity_tolerance) - max_equity_gap,
+                        "MinPhaseHighVulnerabilitySpendShare": min_phase_hv_share,
+                        "HighVulnerabilityFloorSlack": (
+                            min_phase_hv_share - float(sweep_config.high_vulnerability_budget_share)
+                        ),
+                        "RuntimeSeconds": summary["total_runtime_seconds"],
+                    }
+                )
+            except Exception as exc:
+                rows.append(
+                    {
+                        "Scenario": int(scenario_id),
+                        "Parameter": parameter,
+                        "ParameterLabel": parameter_label,
+                        "ParameterValue": float(value),
+                        "Status": f"error: {type(exc).__name__}",
+                        "ObjectiveValue": np.nan,
+                        "HighVulnerabilityCoverageRate": np.nan,
+                        "TargetingCorrelation": np.nan,
+                        "HighVulnerabilitySpendShare": np.nan,
+                        "BudgetUtilization": np.nan,
+                        "MaxEquityGap": np.nan,
+                        "EquitySlack": np.nan,
+                        "MinPhaseHighVulnerabilitySpendShare": np.nan,
+                        "HighVulnerabilityFloorSlack": np.nan,
+                        "RuntimeSeconds": np.nan,
+                    }
+                )
+
+    return pd.DataFrame(rows)
+
+
+def plot_parameter_sensitivity(
+    sensitivity_df: pd.DataFrame,
+    *,
+    baseline_lambda: float = 0.1,
+    baseline_epsilon: float = 5.0,
+    baseline_gamma: float = 0.2,
+) -> plt.Figure:
+    """
+    Plot sensitivity of the three reporting metrics.
+    """
+    apply_publication_style()
+    parameter_order = [
+        ("lambda", r"$\lambda$", baseline_lambda),
+        ("epsilon", r"$\varepsilon$", baseline_epsilon),
+        ("gamma", r"$\gamma$", baseline_gamma),
+    ]
+    metric_order = [
+        ("HighVulnerabilityCoverageRate", "HV coverage (%)", 100.0, plt.cm.Blues(0.65)),
+        ("TargetingCorrelation", "Targeting correlation", 1.0, plt.cm.Greens(0.65)),
+        ("HighVulnerabilitySpendShare", "HV spend share (%)", 100.0, plt.cm.Oranges(0.65)),
+    ]
+
+    fig, axes = plt.subplots(
+        nrows=len(metric_order),
+        ncols=len(parameter_order),
+        figsize=(12, 8),
+        dpi=300,
+        sharex="col",
+    )
+
+    for col_idx, (parameter, parameter_label, baseline_value) in enumerate(parameter_order):
+        subset = (
+            sensitivity_df.loc[sensitivity_df["Parameter"] == parameter]
+            .copy()
+            .sort_values("ParameterValue")
+        )
+        for row_idx, (metric, metric_label, scale, color) in enumerate(metric_order):
+            ax = axes[row_idx, col_idx]
+            x_positions = np.arange(len(subset), dtype=float)
+            ax.plot(
+                x_positions,
+                scale * subset[metric],
+                marker="o",
+                linewidth=2.0,
+                color=color,
+            )
+            if not subset.empty:
+                baseline_idx = int(
+                    np.abs(subset["ParameterValue"].to_numpy(dtype=float) - baseline_value).argmin()
+                )
+                ax.axvline(
+                    x_positions[baseline_idx],
+                    color="0.35",
+                    linewidth=1.0,
+                    linestyle="--",
+                )
+            ax.grid(axis="y", alpha=0.25)
+            if row_idx == 0:
+                title = f"Sweep {parameter_label}"
+                if parameter == "gamma":
+                    title += "\n(floor non-binding)"
+                ax.set_title(title)
+            if col_idx == 0:
+                ax.set_ylabel(metric_label)
+            if row_idx == len(metric_order) - 1:
+                ax.set_xlabel(parameter_label)
+                ax.set_xticks(x_positions)
+                ax.set_xticklabels([f"{value:g}" for value in subset["ParameterValue"]], rotation=35)
+
+            if parameter == "gamma" and row_idx == 0 and "MinPhaseHighVulnerabilitySpendShare" in subset:
+                min_hv_share = subset["MinPhaseHighVulnerabilitySpendShare"].min()
+                if pd.notna(min_hv_share):
+                    ax.text(
+                        0.03,
+                        0.84,
+                        f"min phase HV share = {100.0 * min_hv_share:.1f}%\n"
+                        "all tested floors slack",
+                        transform=ax.transAxes,
+                        fontsize=8,
+                        color="0.30",
+                        va="top",
+                        bbox={"facecolor": "white", "edgecolor": "0.85", "alpha": 0.85, "pad": 3},
+                    )
+
+    handles = [
+        plt.Line2D([0], [0], color="0.35", linestyle="--", linewidth=1.0, label="Baseline value")
+    ]
+    fig.legend(handles=handles, loc="lower center", bbox_to_anchor=(0.5, -0.015), frameon=True)
+    plt.tight_layout()
+    plt.subplots_adjust(bottom=0.08)
+    return fig
+
+
 def default_runtime_variants() -> list[dict[str, object]]:
+    """
+    Define the policy configurations used in the runtime benchmark.
+    """
+
     return [
         {
             "title": "Config A: No Equity, No HV",
@@ -416,6 +637,10 @@ def run_publication_runtime_experiment(
     repeats: int = 1,
     random_seed: int = 42,
 ) -> pd.DataFrame:
+    """
+    Run the synthetic scalability experiment for the paper figures.
+    """
+
     return benchmark_synthetic_runtime(
         base_config=base_config,
         aid_types=aid_types,

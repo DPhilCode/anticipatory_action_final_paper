@@ -70,6 +70,14 @@ div[data-testid="stMetric"] {
   padding: 0.8rem 1rem;
 }
 
+div[data-testid="stMetric"] * {
+  color: var(--paper-ink) !important;
+}
+
+div[data-testid="stMetricLabel"] {
+  color: var(--paper-muted) !important;
+}
+
 .hero-card {
   background: linear-gradient(140deg, rgba(255,252,246,0.97), rgba(246,240,231,0.92));
   border: 1px solid var(--paper-line);
@@ -312,8 +320,8 @@ def _render_model_math() -> None:
     )
     _note(
         "This line says spending in phase `t` cannot exceed the budget for that phase. You can let the model "
-        "underspend (`≤`) or force exact spending (`=`). That distinction is included because the reviewer "
-        "comments flagged the need to keep the budget rule explicit and consistent."
+        "underspend (`≤`) or force exact spending (`=`). Keeping both options visible makes the budget "
+        "assumption explicit and consistent with the mathematical formulation."
     )
     st.markdown("#### 3. Coverage cap: do not claim more effective coverage than the people present")
     st.latex(
@@ -342,8 +350,8 @@ def _render_model_math() -> None:
     _note(
         "The first part defines group support `s_{g,t}` as cost-weighted spending, not raw units. The second part "
         "compares normalized support across groups using `d_g`, which can represent population, need, or another "
-        "chosen denominator. This directly addresses the reviewer concern that raw parity across unequal groups can "
-        "create per-capita inequity."
+        "chosen denominator. This avoids comparing raw quantities across unequal groups, which can create "
+        "per-capita inequity."
     )
     st.markdown("#### 5. High-vulnerability floor: reserve a minimum budget share for the most exposed cells")
     st.latex(
@@ -844,7 +852,7 @@ def _budget_sensitivity_takeaway(df: pd.DataFrame) -> str:
     ):
         return "Under the current settings, allowing underspending versus forcing exact spending does not materially change the result. The model already wants to use the full budget."
 
-    return "Under the current settings, the result does change when exact spending is enforced. This is why the reviewer asked for a budget-mode sensitivity check."
+    return "Under the current settings, the result does change when exact spending is enforced. The sensitivity view makes this budget-policy choice explicit."
 
 
 def _run_pipeline(
@@ -1101,7 +1109,7 @@ def _render_results(results: dict[str, object]) -> None:
 
         with st.expander("Method check: sensitivity to the budget rule", expanded=False):
             _note(
-                "This comparison is kept because one reviewer explicitly asked whether the result changes when exact spending is enforced instead of allowing underspending."
+                "This comparison checks whether exact spending changes the result relative to allowing underspending."
             )
             _callout(_budget_sensitivity_takeaway(budget_sensitivity))
             st.altair_chart(build_budget_sensitivity_chart(budget_sensitivity), use_container_width=True)
@@ -1237,6 +1245,10 @@ def _render_results(results: dict[str, object]) -> None:
 
 
 def main() -> None:
+    """
+    Render the Streamlit dashboard.
+    """
+
     st.set_page_config(
         page_title="Aid Allocation Optimizer",
         page_icon="🧭",

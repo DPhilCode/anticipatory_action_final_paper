@@ -1,6 +1,18 @@
 # Aid Allocation Optimizer
 
-This project the anticipatory-aid allocation workflow for Purba Medinipur.
+This project rebuilds the anticipatory-aid allocation workflow for Purba Medinipur from scratch.
+It keeps the real raster and district files, simplifies the Streamlit interface, and aligns the
+code with the modeling choices described in the manuscript.
+
+## What changed
+
+- The app is now a single page.
+- The simulation still uses the real Purba Medinipur population raster.
+- Budget mode is explicit: `at_most` (`<=`) or `exact` (`=`).
+- Equity is cost-weighted and defaults to per-capita spend rather than raw unweighted totals.
+- The high-vulnerability rule uses a separate spend-share parameter `gamma`.
+- Coverage uses `coverage_per_unit`, which is separate from the objective `benefit_weight`.
+- Early-only aid is implemented through time-dependent bounds instead of a separate constraint block.
 
 ## Main files
 
@@ -10,8 +22,9 @@ This project the anticipatory-aid allocation workflow for Purba Medinipur.
 - `optimization_module.py`: Pyomo model and summary tables
 - `comparison_module.py`: blanket baseline, optimized-vs-blanket comparison, budget sensitivity, scenario stress tests
 - `runtime_module.py`: runtime benchmarks on both sampled real grids and synthetic scalability instances
-- `paper_analysis.py`: helpers used by the notebooks
+- `paper_analysis.py`: publication-style helpers used by the notebooks
 - `utils.py`: Altair chart helpers
+- `MODEL_IMPLEMENTATION_NOTES.md`: concise notes on the main modeling choices
 - `notebooks/01_blanket_vs_optimized.ipynb`: publication-style blanket-vs-optimized comparison notebook
 - `notebooks/02_runtime_scaling.ipynb`: publication-style runtime notebook
 
@@ -29,3 +42,11 @@ pip install -r requirements.txt
 ```bash
 streamlit run app.py
 ```
+
+## Notes for the paper
+
+- Groups should be described as analyst-defined policy partitions over pixels.
+- The fairness constraint now operates on cost-weighted group allocations.
+- The default fairness metric is per-capita spend, with optional absolute-spend and per-need variants.
+- The high-vulnerability targeting rule is dimensionally consistent because both sides are in spending units.
+- Under exact spending, the spend-share constraint is equivalent to a share of the budget.

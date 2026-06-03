@@ -35,6 +35,10 @@ def build_histogram(
     bins: int = 30,
     title: str = "Histogram",
 ) -> alt.Chart:
+    """
+    Build a histogram for one numeric dataframe column.
+    """
+
     if df.empty or column not in df.columns:
         return _blank_chart(title)
 
@@ -51,6 +55,10 @@ def build_histogram(
 
 
 def build_vulnerability_map(df: pd.DataFrame) -> alt.Chart:
+    """
+    Draw the simulated vulnerability field on the cell grid.
+    """
+
     required = {"x", "y", "Vulnerability"}
     if df.empty or not required.issubset(df.columns):
         return _blank_chart("Vulnerability map")
@@ -82,6 +90,10 @@ def build_vulnerability_map(df: pd.DataFrame) -> alt.Chart:
 
 
 def build_allocation_map(df: pd.DataFrame, title: str) -> alt.Chart:
+    """
+    Draw allocated units on the cell grid.
+    """
+
     required = {"x", "y", "UnitsAllocated"}
     if df.empty or not required.issubset(df.columns):
         return _blank_chart(title)
@@ -112,6 +124,10 @@ def build_allocation_map(df: pd.DataFrame, title: str) -> alt.Chart:
 
 
 def build_time_step_allocation_chart(df: pd.DataFrame) -> alt.Chart:
+    """
+    Summarize allocated units by phase and aid type.
+    """
+
     required = {"Time_Step", "AidType", "UnitsAllocated"}
     if df.empty or not required.issubset(df.columns):
         return _blank_chart("Allocation by time step")
@@ -139,6 +155,10 @@ def build_time_step_allocation_chart(df: pd.DataFrame) -> alt.Chart:
 
 
 def build_group_allocation_chart(df: pd.DataFrame) -> alt.Chart:
+    """
+    Summarize cost-weighted allocations across groups.
+    """
+
     required = {"Time_Step", "Group", "AllocatedSpend"}
     if df.empty or not required.issubset(df.columns):
         return _blank_chart("Group allocation")
@@ -162,6 +182,10 @@ def build_group_allocation_chart(df: pd.DataFrame) -> alt.Chart:
 
 
 def build_aid_type_summary_charts(df: pd.DataFrame) -> dict[str, alt.Chart]:
+    """
+    Build unit, spend, and coverage-equivalent charts by aid type.
+    """
+
     required = {"AidType", "UnitsAllocated", "Spend", "CoverageEquivalent"}
     if df.empty or not required.issubset(df.columns):
         blank = _blank_chart("Aid summary")
@@ -216,6 +240,10 @@ def build_aid_type_summary_charts(df: pd.DataFrame) -> dict[str, alt.Chart]:
 
 
 def build_policy_comparison_chart(df: pd.DataFrame) -> alt.Chart:
+    """
+    Compare aggregate coverage between allocation policies.
+    """
+
     required = {"Policy", "CoverageRate"}
     if df.empty or not required.issubset(df.columns):
         return _blank_chart("Policy comparison")
@@ -242,6 +270,10 @@ def build_policy_comparison_chart(df: pd.DataFrame) -> alt.Chart:
 
 
 def build_policy_metric_facets(df: pd.DataFrame) -> alt.Chart:
+    """
+    Compare policies across the main reporting metrics.
+    """
+
     required = {
         "Policy",
         "HighVulnerabilityCoverageRate",
@@ -293,6 +325,10 @@ def build_policy_metric_chart(
     y_title: str,
     percent: bool = False,
 ) -> alt.Chart:
+    """
+    Build a single-metric policy comparison chart.
+    """
+
     required = {"Policy", value_column}
     if df.empty or not required.issubset(df.columns):
         return _blank_chart(title)
@@ -319,6 +355,10 @@ def build_policy_metric_chart(
 
 
 def build_budget_sensitivity_chart(df: pd.DataFrame) -> alt.Chart:
+    """
+    Plot the effect of the selected budget mode.
+    """
+
     required = {"BudgetMode", "ObjectiveValue"}
     if df.empty or not required.issubset(df.columns):
         return _blank_chart("Budget sensitivity")
@@ -341,6 +381,10 @@ def build_budget_sensitivity_chart(df: pd.DataFrame) -> alt.Chart:
 
 
 def build_scenario_chart(df: pd.DataFrame) -> alt.Chart:
+    """
+    Plot scenario stress-test objective values.
+    """
+
     required = {"Scenario", "ObjectiveValue"}
     if df.empty or not required.issubset(df.columns):
         return _blank_chart("Scenario stress test")
@@ -363,6 +407,10 @@ def build_scenario_chart(df: pd.DataFrame) -> alt.Chart:
 
 
 def build_runtime_chart(df: pd.DataFrame) -> alt.Chart:
+    """
+    Plot runtime as the number of cells increases.
+    """
+
     required = {"Cells", "RuntimeSeconds"}
     if df.empty or not required.issubset(df.columns):
         return _blank_chart("Runtime benchmark")
@@ -390,6 +438,10 @@ def prepare_allocation_map_data(
     time_step: int,
     aid_type: str | None = None,
 ) -> pd.DataFrame:
+    """
+    Merge allocation totals back onto the base cell grid for mapping.
+    """
+
     if allocations.empty:
         out = base_df[["Cell_ID", "x", "y", "Population", "Vulnerability"]].copy()
         out["UnitsAllocated"] = 0.0
